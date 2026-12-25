@@ -23,9 +23,9 @@
  */
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { sha256File } from '../src/sha256.js';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -44,12 +44,6 @@ const SOURCE_URL = 'https://files.consumerfinance.gov/ccdb/complaints.csv.zip';
 // schema or release-cadence changes.
 const MIN_ROW_COUNT = 3_000_000;
 const MAX_ROW_COUNT = 12_000_000;
-
-function sha256(filePath: string): string {
-  // Stream-hash to avoid loading the entire ~3GB CSV into memory.
-  const buf = readFileSync(filePath);
-  return createHash('sha256').update(buf).digest('hex');
-}
 
 function run(cmd: string, args: string[]): void {
   const r = spawnSync(cmd, args, { stdio: 'inherit' });
@@ -94,7 +88,7 @@ function main(): void {
 
   // ORDER MATTERS: hash first, then row count (mirror healthcare script's
   // discipline at download-mtsamples.ts:112-155).
-  const csvHash = sha256(CSV_PATH);
+  const csvHash = sha256File(CSV_PATH);
   const csvBytes = statSync(CSV_PATH).size;
 
   process.stdout.write(`[verify] sha256:       ${csvHash}\n`);
