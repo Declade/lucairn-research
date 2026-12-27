@@ -1,6 +1,8 @@
 # Finance Dataset Construction Recipe — Paper 2
 
-This document is the methodology of record for the finance dataset used in Paper 2 of the Lucairn Research Program. Every quantitative claim in the paper traces back to a step in this recipe; every step is reproducible from the scripts in `../../scripts/`.
+This document is the methodology of record for the finance dataset used in Paper 2 of the Lucairn Research Program. Every quantitative claim in the paper traces back to a step in this recipe; every step is implemented in the scripts in `../../scripts/`.
+
+> **Status, December 2026: this dataset can no longer be rebuilt from public data.** In September 2026 the CFPB removed the consumer complaint narratives from its public database ([Release 24](https://cfpb.github.io/api/ccdb/release-notes.html)), and `complaints.csv` no longer has the `Consumer complaint narrative` column this recipe depends on. The rest of this document describes the source as it was in May 2026, when Paper 2 was measured.
 
 ## Provenance
 
@@ -102,7 +104,7 @@ The 17 categories below are the Paper 2 enumeration of "nonpublic personal infor
 - **Row-selection seed:** `42` (same constant; Mulberry32 PRNG seeded with `42` for the 500-row subset selection within the non-empty-narrative index set).
 - **Per-row category-distribution seed:** derived per row as `42 * 1_000_003 + rowIndex` (same formula as the healthcare core).
 - **Reproducibility invariant:** running `pnpm dataset:inject-finance-pii` on the same `datasets/finance/raw/complaints.csv` MUST produce a byte-identical `datasets/finance/with-injected-pii/measurement-b-subset.csv` and a byte-identical `ground-truth.jsonl`. This invariant is asserted by `pnpm dataset:verify-finance-injection`, which compares SHA-256 hashes against `datasets/finance/with-injected-pii/EXPECTED-HASHES.json`.
-- **Why this matters:** independent researchers must be able to reproduce Paper 2's exact numbers from a fresh clone of this repo + a fresh CFPB download whose SHA-256 matches the recorded acquisition hash. Any non-determinism in the re-injection step would break reproducibility.
+- **Why this matters:** independent researchers must be able to reproduce Paper 2's exact numbers from a fresh clone of this repo + a fresh CFPB download whose SHA-256 matches the recorded acquisition hash. Any non-determinism in the re-injection step would break reproducibility. Since September 2026 this is only possible with a copy of `complaints.csv` from before the removal (see the status note at the top).
 
 ## What the recipe does NOT claim
 

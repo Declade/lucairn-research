@@ -22,6 +22,8 @@
 
 import { closeSync, openSync, readSync } from 'node:fs';
 
+import { parseCsv } from './csv.js';
+
 export type StreamingCsvRecord = string[];
 
 const CHUNK_SIZE = 4 * 1024 * 1024;
@@ -179,4 +181,28 @@ export function streamRows(
     dataRowIndex++;
   });
   return { headers, rowCount: dataRowIndex };
+}
+
+/**
+ * Read only the header record, without streaming the rest of the file.
+ * Assumes the header fits in the first 64 KiB and has no line breaks in it.
+ */
+export function readHeaders(filePath: string): string[] {
+  const fd = openSync(filePath, 'r');
+  try {
+    const buffer = Buffer.alloc(64 * 1024);
+    const bytesRead = readSync(fd, buffer, 0, buffer.length, 0);
+    const firstLine = buffer.toString('utf8', 0, bytesRead).split(/\r?\n/, 1)[0] ?? '';
+    return parseCsv(firstLine).headers;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Count data rows (header excluded). A quoted field may contain line breaks,
+ * so this is not the same as the number of lines in the file.
+ */
+export function countRows(filePath: string): number {
+  return streamRows(filePath, () => {}).rowCount;
 }
