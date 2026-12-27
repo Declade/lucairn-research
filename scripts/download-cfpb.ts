@@ -19,14 +19,21 @@
  * Prerequisites:
  *   - `curl` on PATH
  *   - `unzip` on PATH (macOS + Linux default)
- *   - ~3 GB free disk space (zip ~1 GB, CSV unzipped ~3 GB)
+ *   - ~10 GB free disk space (the unzipped CSV was 8.2 GB in May 2026 and
+ *     6.1 GB in December 2026)
+ *
+ * The public file no longer contains the complaint narratives (removed by CFPB
+ * in September 2026), so this script stops on a current download. See
+ * `datasets/finance/RECIPE.md`.
  */
 
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { sha256OfFile } from '../src/file-hash.js';
+import { countRows, readHeaders } from '../src/streaming-csv.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -38,18 +45,14 @@ const EXPECTED_HASH_PATH = resolve(RAW_DIR, 'EXPECTED-HASH.txt');
 
 const SOURCE_URL = 'https://files.consumerfinance.gov/ccdb/complaints.csv.zip';
 
-// CFPB updates the database daily — row count is monotonically increasing.
-// A reasonable band given the public release dates known so far. If the row
-// count falls outside this band, the operator should investigate upstream
-// schema or release-cadence changes.
-const MIN_ROW_COUNT = 3_000_000;
-const MAX_ROW_COUNT = 12_000_000;
+// Paper 2 needs the free-text column. CFPB removed it from the public file in
+// September 2026 (Release 24).
+const NARRATIVE_COLUMN = 'Consumer complaint narrative';
+const CFPB_RELEASE_NOTES_URL = 'https://cfpb.github.io/api/ccdb/release-notes.html';
 
-function sha256(filePath: string): string {
-  // Stream-hash to avoid loading the entire ~3GB CSV into memory.
-  const buf = readFileSync(filePath);
-  return createHash('sha256').update(buf).digest('hex');
-}
+// Guards against a truncated file. There is no upper limit, because the
+// database grows daily (15.3 million rows in May 2026).
+const MIN_ROW_COUNT = 3_000_000;
 
 function run(cmd: string, args: string[]): void {
   const r = spawnSync(cmd, args, { stdio: 'inherit' });
@@ -58,19 +61,7 @@ function run(cmd: string, args: string[]): void {
   }
 }
 
-function countCsvRowsStreaming(csvPath: string): number {
-  // Use awk for streaming row count over multi-GB files (memory-safe).
-  // Subtract 1 for the header row.
-  const r = spawnSync('awk', ['END{print NR}', csvPath], { encoding: 'utf8' });
-  if (r.status !== 0) {
-    throw new Error(`awk row count failed (exit ${r.status}): ${r.stderr}`);
-  }
-  const n = Number((r.stdout ?? '').trim());
-  if (!Number.isFinite(n)) throw new Error(`awk returned non-numeric: ${r.stdout}`);
-  return Math.max(0, n - 1);
-}
-
-function main(): void {
+async function main(): Promise<void> {
   mkdirSync(RAW_DIR, { recursive: true });
 
   if (!existsSync(CSV_PATH)) {
@@ -92,9 +83,19 @@ function main(): void {
     process.stdout.write(`[download] CSV already present at ${CSV_PATH}; skipping download/unzip.\n`);
   }
 
+  if (!readHeaders(CSV_PATH).includes(NARRATIVE_COLUMN)) {
+    throw new Error(
+      `${CSV_PATH} has no '${NARRATIVE_COLUMN}' column.\n` +
+        `CFPB removed the complaint narratives from the public database in September 2026 ` +
+        `(Release 24, ${CFPB_RELEASE_NOTES_URL}).\n` +
+        `The Paper 2 dataset cannot be rebuilt from a file downloaded since then. ` +
+        `If you have an older complaints.csv with that column, put it at the path above and re-run.`,
+    );
+  }
+
   // ORDER MATTERS: hash first, then row count (mirror healthcare script's
   // discipline at download-mtsamples.ts:112-155).
-  const csvHash = sha256(CSV_PATH);
+  const csvHash = await sha256OfFile(CSV_PATH);
   const csvBytes = statSync(CSV_PATH).size;
 
   process.stdout.write(`[verify] sha256:       ${csvHash}\n`);
@@ -115,13 +116,13 @@ function main(): void {
     process.stdout.write(`[verify] sha256 matches EXPECTED-HASH.txt\n`);
   }
 
-  const rowCount = countCsvRowsStreaming(CSV_PATH);
+  const rowCount = countRows(CSV_PATH);
   process.stdout.write(`[verify] row count:    ${rowCount}\n`);
 
-  if (rowCount < MIN_ROW_COUNT || rowCount > MAX_ROW_COUNT) {
+  if (rowCount < MIN_ROW_COUNT) {
     throw new Error(
-      `Row count ${rowCount} outside acceptable band [${MIN_ROW_COUNT}, ${MAX_ROW_COUNT}]. ` +
-        `Investigate upstream before proceeding.`,
+      `Row count ${rowCount} is below ${MIN_ROW_COUNT}. The file may be incomplete; ` +
+        `check it before proceeding.`,
     );
   }
 
@@ -151,4 +152,4 @@ function main(): void {
   process.stdout.write(`[ok] wrote ${ACQUISITION_PATH}\n`);
 }
 
-main();
+await main();

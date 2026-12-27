@@ -78,6 +78,8 @@ The complete, independently-reproducible methodology code behind every Lucairn R
 
 **Designed for independent reproducibility.** Clone, install, set two environment variables (`LUCAIRN_GATEWAY_URL`, `LUCAIRN_API_KEY`), run `pnpm dataset:download && pnpm dataset:inject-pii && pnpm run pipeline -- --live --rows=500` (or `--mock` for a no-credentials smoke run). A third-party reader who disagrees with a number can re-run it. See [Reproduce a paper](#reproduce-a-paper) for the full per-paper command sequences.
 
+**Exception since September 2026: Paper 2 can no longer be re-run from public data**, because its source texts were removed from the public CFPB database. See [the note on Paper 2](#paper-2--finance-glba-npi-cfpb-consumer-complaint-database).
+
 ## What this repo is NOT
 
 - Not a Lucairn product. The Lucairn platform itself (gateway, sanitizer, witness, certificate verifier) lives in separate repositories.
@@ -152,6 +154,10 @@ pnpm run pipeline -- --live --rows=500 --output=/tmp/paper-1-raw.ndjson
 ```
 
 ### Paper 2 — Finance (GLBA NPI, CFPB Consumer Complaint Database)
+
+> **Paper 2 can no longer be re-run from public data.** In September 2026 the CFPB removed the consumer complaint narratives from its public database ([Release 24](https://cfpb.github.io/api/ccdb/release-notes.html)). Paper 2 is built on those texts, so with a current download `pnpm dataset:download:finance` stops with an error that says so, and the steps after it have no input.
+>
+> The published numbers are unchanged: they were measured in May 2026, when the texts were still public. The scripts, the sanitizer configuration and the summary files in [`papers/paper-2-finance/`](./papers/paper-2-finance) remain available. The commands below still apply if you have a `complaints.csv` from before the removal; without the same snapshot, the results will differ from the published ones.
 
 There is no `--industry=` flag — Paper 2 is run by pointing the harness's `--truth`, `--subset`, and `--narrative-column` flags at the finance dataset, and analyzed with `analyze:finance` (which uses GLBA-category mapping instead of HIPAA).
 
